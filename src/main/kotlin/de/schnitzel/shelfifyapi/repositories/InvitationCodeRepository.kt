@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
 
-interface InvitationCodeRepository : JpaRepository<InvitationCodeEntity, Int> {
+interface InvitationCodeRepository : JpaRepository<InvitationCodeEntity, String> {
     fun findByCode(code: String): InvitationCodeEntity?
     fun existsByDatagroupAndInvitedEmailAndCreatedAtAfter(datagroup: String, invitedEmail: String, after: Instant): Boolean
     fun countByDatagroupAndCreatedAtAfter(datagroup: String, after: Instant): Long

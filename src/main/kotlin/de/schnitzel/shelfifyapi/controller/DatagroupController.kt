@@ -7,6 +7,8 @@ import de.schnitzel.shelfifyapi.repositories.InvitationCodeRepository
 import de.schnitzel.shelfifyapi.repositories.UserRepository
 import de.schnitzel.shelfifyapi.util.EmailService
 import de.schnitzel.shelfifyapi.util.generateCode
+import jakarta.persistence.EntityManager
+import jakarta.persistence.EntityNotFoundException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -27,7 +29,8 @@ class DatagroupController (
     val userRepository: UserRepository,
     val blockedDatagroupsRepository: BlockedDatagroupsRepository,
     val invitationCodeRepository: InvitationCodeRepository,
-    val emailService: EmailService
+    val emailService: EmailService,
+    private val entityManager: EntityManager
 ) {
 
     companion object {
@@ -87,7 +90,7 @@ class DatagroupController (
             emailService.sendInvitationEmail(invitee, code)
         } catch (e: Exception) {
             print("Einladungs-E-Mail konnte nicht gesendet werden $e")
-            invitationCodeRepository.deleteById(code.toInt())
+            invitationCodeRepository.deleteById(code)
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                 .body("Die Einladung konnte nicht per E-Mail gesendet werden. Bitte versuche es später erneut.")
         }
@@ -194,6 +197,12 @@ class DatagroupController (
         val member = userRepository.findWithLockById(target.id)
             ?: return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Benutzer nicht gefunden.")
 
+        try {
+            entityManager.refresh(member)
+        } catch (_: EntityNotFoundException) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Benutzer nicht gefunden.")
+        }
+
         if (member.datagroup != user.datagroup) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Benutzer ist nicht in Ihrer Gruppe.")
         }
@@ -206,7 +215,7 @@ class DatagroupController (
     private fun generateUniqueCode(): String {
         repeat(MAX_CODE_ATTEMPTS) {
             val candidate = generateCode()
-            if (!invitationCodeRepository.existsById(candidate.toInt())) {
+            if (!invitationCodeRepository.existsById(candidate)) {
                 return candidate
             }
         }
