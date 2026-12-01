@@ -191,7 +191,8 @@ class DatagroupController (
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Nur der Gruppenbesitzer kann Mitglieder entfernen.")
         }
 
-        val target = userRepository.findByEmail(email.trim().lowercase())
+        val normalizedEmail = email.trim().lowercase()
+        val target = userRepository.findByEmail(normalizedEmail)
             ?: return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Benutzer nicht gefunden.")
 
         val member = userRepository.findWithLockById(target.id)
@@ -207,8 +208,13 @@ class DatagroupController (
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Benutzer ist nicht in Ihrer Gruppe.")
         }
 
+        val groupToRemoveFrom = user.datagroup
         member.datagroup = member.ownDatagroup
         userRepository.save(member)
+        invitationCodeRepository.deleteByDatagroupAndInvitedEmail(
+            groupToRemoveFrom,
+            member.email?.trim()?.lowercase() ?: normalizedEmail
+        )
         return ResponseEntity.ok("Benutzer erfolgreich aus der Gruppe entfernt.")
     }
 
