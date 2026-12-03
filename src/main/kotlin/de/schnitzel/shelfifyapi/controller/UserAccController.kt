@@ -13,10 +13,19 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.UUID
 
 data class RefreshRequest(val refreshToken: String)
-data class AuthResponse(val accessToken: String, val refreshToken: String, val id: Int, val email: String?, val notify: Boolean, val verified: Boolean)
+data class AuthResponse(
+    val accessToken: String,
+    val refreshToken: String,
+    val id: Int,
+    val email: String?,
+    val notify: Boolean,
+    val verified: Boolean
+)
 
 @RestController
 class UserAccController(
@@ -24,10 +33,51 @@ class UserAccController(
     private val jwtService: JwtService
 ) {
 
-    @GetMapping("/appSync")
-    fun appSync(): ResponseEntity<AuthResponse> {
-        val datagroup = UUID.randomUUID().toString()
+    private fun constantTimeEquals(expected: String?, actual: String?): Boolean {
+        if (expected == null || actual == null) return false
+        return MessageDigest.isEqual(
+            expected.toByteArray(StandardCharsets.UTF_8),
+            actual.toByteArray(StandardCharsets.UTF_8)
+        )
+    }
 
+    @Transactional
+    @GetMapping("/appSync")
+    fun appSync(
+        @RequestParam(required = false) id: Int?,
+        @RequestParam(required = false) token: String?
+    ): ResponseEntity<AuthResponse> {
+        if (id != null || token != null) {
+            if (id == null || token.isNullOrBlank()) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+            }
+
+            val existingUser = userRepository.findById(id).orElse(null)
+                ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+
+            if (!constantTimeEquals(existingUser.refreshToken, token)) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+            }
+
+            val accessToken = jwtService.generateAccessToken(existingUser.id)
+            val newRefreshToken = jwtService.generateRefreshToken(existingUser.id)
+
+            existingUser.refreshToken = newRefreshToken
+            userRepository.save(existingUser)
+
+            return ResponseEntity.ok(
+                AuthResponse(
+                    accessToken = accessToken,
+                    refreshToken = newRefreshToken,
+                    id = existingUser.id,
+                    email = existingUser.email,
+                    notify = existingUser.notify,
+                    verified = existingUser.verified
+                )
+            )
+        }
+
+        val datagroup = UUID.randomUUID().toString()
         val newUser = userRepository.save(
             UserEntity(
                 datagroup = datagroup,
@@ -57,7 +107,6 @@ class UserAccController(
     fun refreshToken(
         @RequestBody request: RefreshRequest
     ): ResponseEntity<AuthResponse> {
-
         val token = request.refreshToken
 
         if (!jwtService.isValid(token)) {
@@ -68,7 +117,7 @@ class UserAccController(
         val user = userRepository.findById(userId).orElse(null)
             ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
 
-        if (user.refreshToken != token) {
+        if (!constantTimeEquals(user.refreshToken, token)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
         }
 
@@ -99,6 +148,7 @@ class UserAccController(
         return ResponseEntity.ok("Account deleted successfully")
     }
 
+    @Transactional
     @PostMapping("/updateNotify")
     fun updateNotify(
         @AuthenticationPrincipal userId: Int,

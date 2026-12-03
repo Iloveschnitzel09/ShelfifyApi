@@ -33,10 +33,11 @@ class UserAuthController (
         @AuthenticationPrincipal userId: Int,
         @RequestParam email: String
     ): ResponseEntity<String> {
+        val normalizedEmail = email.trim().lowercase()
         val code = generateCode()
         val user = userRepository.findWithLockById(userId) ?: throw Exception("User not found")
 
-        val owner = userRepository.findByEmail(email)
+        val owner = userRepository.findByEmail(normalizedEmail)
         if (owner != null && owner.id != user.id) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body("E-Mail ist bereits vergeben")
         }
@@ -50,7 +51,7 @@ class UserAuthController (
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body("Bitte warten Sie, bevor Sie einen neuen Code anfordern.")
         }
 
-        pending.email = email
+        pending.email = normalizedEmail
         pending.code = code
         pending.createdAt = Instant.now()
         pending.attempts = 0
@@ -59,7 +60,7 @@ class UserAuthController (
         user.lastCodeRequest = Timestamp.from(now)
         userRepository.save(user)
 
-        emailService.sendVerificationEmail(email, code)
+        emailService.sendVerificationEmail(normalizedEmail, code)
         return ResponseEntity.ok("Email sent successfully.")
     }
 
@@ -90,12 +91,13 @@ class UserAuthController (
 
         val user = userRepository.findById(userId).orElseThrow { Exception("User not found") }
 
-        val owner = userRepository.findByEmail(pending.email)
+        val normalizedEmail = pending.email.trim().lowercase()
+        val owner = userRepository.findByEmail(normalizedEmail)
         if (owner != null && owner.id != user.id) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body("E-Mail ist bereits vergeben")
         }
 
-        user.email = pending.email
+        user.email = normalizedEmail
         user.verified = true
         userRepository.save(user)
         pendingRepository.delete(pending)

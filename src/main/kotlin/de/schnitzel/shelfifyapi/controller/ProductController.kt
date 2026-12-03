@@ -17,17 +17,26 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.ObjectMapper
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 import java.time.LocalDate
 
 data class ProductResponseDto(val name: String, val menge: Int, val ablaufdatum: LocalDate)
+
 @RestController
 class ProductController(
     private val productRepository: ProductRepository,
     private val userRepository: UserRepository,
     private val eanMappingRepository: EanMappingRepository
 ) {
+
+    private val objectMapper = ObjectMapper()
+    private val httpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(5))
+        .build()
 
     @GetMapping("/products")
     fun getProducts(
@@ -45,9 +54,7 @@ class ProductController(
         }
 
         val eanDataMap = HashMap<String, String>()
-
         eanMappingRepository.findAllByDatagroupIsNull().forEach { eanDataMap[it.ean] = it.productName }
-
         eanMappingRepository.findAllByDatagroup(datagroup).forEach { eanDataMap[it.ean] = it.productName }
 
         return products.map { product ->
@@ -67,6 +74,11 @@ class ProductController(
     ): ResponseEntity<String> {
         val user = userRepository.findById(userId).orElseThrow { Exception("User nicht gefunden") }
         val datagroup = user.datagroup
+        val cleanEan = ean.trim()
+
+        if (cleanEan.isEmpty() || cleanEan.length > 32 || !cleanEan.all { it in '0'..'9' }) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build()
+        }
 
         try {
             val productName = eanMappingRepository.findByEanAndDatagroup(ean, datagroup)?.productName
@@ -75,59 +87,67 @@ class ProductController(
             }
 
             val globalProductName = eanMappingRepository.findByEanAndDatagroupIsNull(ean)?.productName
-            if(globalProductName != null) {
+            if (globalProductName != null) {
                 return ResponseEntity.ok(globalProductName)
             }
 
             return fetchAndStoreProductNameFromApi(ean)
-
         } catch (_: Exception) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build()
         }
     }
 
-    private fun fetchAndStoreProductNameFromApi(ean: String) : ResponseEntity<String> {
-        try {
-            val url = URL("https://world.openfoodfacts.org/api/v2/product/$ean.json")
-            val connection =  url.openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
+    private fun fetchAndStoreProductNameFromApi(ean: String): ResponseEntity<String> {
+        return try {
+            val request = HttpRequest.newBuilder()
+                .uri(URI.create("https://world.openfoodfacts.org/api/v2/product/$ean.json"))
+                .header("User-Agent", "Shelfify/1.0")
+                .timeout(Duration.ofSeconds(8))
+                .GET()
+                .build()
 
-            when (connection.responseCode) {
+            val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+
+            when (response.statusCode()) {
                 200 -> {}
-                404 -> { return ResponseEntity.status(HttpStatus.NOT_FOUND).build() }
-                else -> { return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build() }
+                404 -> return ResponseEntity.status(HttpStatus.NOT_FOUND).build()
+                else -> return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build()
             }
 
-            val response = connection.inputStream.bufferedReader().use { it.readText() }
-
-            val productName = ObjectMapper()
-                .readTree(response)
+            val productName = objectMapper
+                .readTree(response.body())
                 .path("product")
                 .path("product_name")
-                .asString()
+                .asString("")
 
-            if (!productName.isNullOrEmpty()) {
+            if (productName.isNotEmpty()) {
                 val newEntry = EanMappingEntity().apply {
                     this.ean = ean
                     this.productName = productName
                     this.datagroup = null
                 }
                 eanMappingRepository.save(newEntry)
-                return ResponseEntity.ok(productName)
+                ResponseEntity.ok(productName)
+            } else {
+                ResponseEntity.status(HttpStatus.NOT_FOUND).build()
             }
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).build()
-
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            ResponseEntity.status(HttpStatus.BAD_GATEWAY).build()
+        } catch (_: java.io.IOException) {
+            ResponseEntity.status(HttpStatus.BAD_GATEWAY).build()
         } catch (_: Exception) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build()
+            ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build()
         }
     }
 
+    @Transactional
     @PostMapping("/addEan")
     fun addEan(
         @AuthenticationPrincipal userId: Int,
         @RequestParam ean: String,
         @RequestParam productName: String
-    ) : ResponseEntity<String> {
+    ): ResponseEntity<String> {
         val datagroup = userRepository.findById(userId).orElseThrow { Exception("User nicht gefunden") }.datagroup
         val existing = eanMappingRepository.findByEanAndDatagroup(ean, datagroup)
             ?: eanMappingRepository.findByEanAndDatagroupIsNull(ean)
@@ -152,13 +172,14 @@ class ProductController(
         }
     }
 
+    @Transactional
     @PostMapping("/addProduct")
     fun addProduct(
         @AuthenticationPrincipal userId: Int,
         @RequestParam ean: String,
         @RequestParam quantity: Int,
         @RequestParam("ablaufdatum") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) expirationDate: LocalDate
-    ) : ResponseEntity<String> {
+    ): ResponseEntity<String> {
         val datagroup = userRepository.findById(userId).orElseThrow { Exception("User nicht gefunden") }.datagroup
 
         val exist = productRepository.findByEanAndDatagroupAndAblaufdatum(ean, datagroup, expirationDate)
@@ -190,7 +211,6 @@ class ProductController(
 
         val datagroup = userRepository.findById(userId).orElseThrow { Exception("User nicht gefunden") }.datagroup
 
-        // Sortiert nach Ablaufdatum: ältestes zuerst
         val products = productRepository.findByEanAndDatagroupOrderByAblaufdatumAsc(ean, datagroup)
         if (products.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).build()
 
@@ -211,6 +231,7 @@ class ProductController(
         return ResponseEntity.ok().build()
     }
 
+    @Transactional
     @PutMapping("/renameProduct")
     fun renameProduct(
         @AuthenticationPrincipal userId: Int,
@@ -245,13 +266,6 @@ class ProductController(
             )
             return ResponseEntity.ok().build()
         }
-        println( "User ID: $userId")
-        println( "Datagroup: $datagroup")
-        println( "Old name: $oldName")
-        println( "New name: $newName")
-        println( "Group mapping: $groupMapping")
-        println( "Global mapping: $globalMapping")
-        
         return ResponseEntity.notFound().build()
     }
 }
