@@ -30,6 +30,7 @@ data class AuthResponse(
 @RestController
 class UserAccController(
     private val userRepository: UserRepository,
+    private val productRepository: UserRepository,
     private val jwtService: JwtService
 ) {
 
@@ -142,6 +143,21 @@ class UserAccController(
     ): ResponseEntity<String> {
         val user = userRepository.findById(userId).orElse(null)
             ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+
+        val isOwner = user.datagroup == user.ownDatagroup
+
+        if (isOwner) {
+            val groupToDelete = user.datagroup
+
+            // Alle anderen Mitglieder zurück in ihre eigene Datengruppe
+            val members = userRepository.findAllByDatagroup(groupToDelete)
+                .filter { it.id != user.id }
+            members.forEach { it.datagroup = it.ownDatagroup }
+            userRepository.saveAll(members)
+
+            // Alle Produkte der Gruppe löschen
+            productRepository.deleteAll(productRepository.findByDatagroup(groupToDelete))
+        }
 
         userRepository.delete(user)
 
