@@ -1,19 +1,18 @@
 package de.schnitzel.shelfifyapi.util
 
+import de.schnitzel.shelfifyapi.entities.ProductEntity
+import de.schnitzel.shelfifyapi.entities.UserEntity
+import de.schnitzel.shelfifyapi.repositories.EanMappingRepository
 import jakarta.mail.internet.MimeMessage
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.mail.javamail.JavaMailSenderImpl
 import org.springframework.mail.javamail.MimeMessageHelper
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Service
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 @Service
 class EmailService (
+    val eanMappingRepository: EanMappingRepository,
     @Value("\${spring.mail.host}") private val host: String,
     @Value("\${spring.mail.port}") private val port: Int,
     @Value("\${spring.mail.username}") private val username: String,
@@ -45,6 +44,37 @@ class EmailService (
         """.trimIndent()
 
         sendHtmlMail(email, "Einladung zu Shelfify", html)
+    }
+
+    fun sendExpirationAlert(user: UserEntity, expired: List<ProductEntity>, expiring: List<ProductEntity>) {
+        val body = StringBuilder()
+        val expiredMapped = eanToName(user.datagroup, expired, eanMappingRepository)
+        val expiringMapped = eanToName(user.datagroup, expiring, eanMappingRepository)
+
+        val total = expiredMapped.size + expiringMapped.size
+        val subject = "Ablaufcheck: $total Abgelaufene & bald fällige Lebensmittel"
+
+        body.append("<p>Hallo,</p>\n")
+
+        if (expiredMapped.isNotEmpty()) {
+            body.append("<p><strong>ABGELAUFENE PRODUKTE:</strong><br>\n")
+            body.append("====================<br>\n")
+            for ((name, menge, ablaufdatum) in expiredMapped) {
+                body.append("- $name x $menge ist am $ablaufdatum<br>\n")
+            }
+            body.append("</p>\n")
+        }
+
+        if (expiringMapped.isNotEmpty()) {
+            body.append("<p><strong>BALD ABLAUFENDE PRODUKTE:</strong><br>\n")
+            body.append("========================<br>\n")
+            for ((name, menge, ablaufdatum) in expiringMapped) {
+                body.append("- $name x $menge ist am $ablaufdatum<br>\n")
+            }
+            body.append("</p>\n")
+        }
+
+        sendHtmlMail(user.email!!, subject, body.toString())
     }
 
     fun sendHtmlMail(to: String, subject: String, html: String) {
