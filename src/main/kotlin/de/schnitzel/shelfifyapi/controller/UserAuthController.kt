@@ -18,7 +18,7 @@ import java.time.Duration
 import java.time.Instant
 
 private val CODE_VALIDITY: Duration = Duration.ofMinutes(10)
-private val RESEND_COOLDOWN: Duration = Duration.ofSeconds(60)
+private val RESEND_COOLDOWN: Duration = Duration.ofSeconds(30)
 private const val MAX_ATTEMPTS = 5
 
 @RestController

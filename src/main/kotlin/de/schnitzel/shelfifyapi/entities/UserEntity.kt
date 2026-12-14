@@ -19,9 +19,6 @@ class UserEntity(
 
     var datagroup: String = "",
 
-    @Column(name = "verification_code")
-    var verificationCode: String? = null,
-
     @Column(name = "last_code_request", nullable = true)
     var lastCodeRequest: Timestamp? = null,
 
