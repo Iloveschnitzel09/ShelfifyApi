@@ -136,7 +136,11 @@ class DatagroupController (
     ) : ResponseEntity<String> {
         val user = userRepository.findWithLockById(userId) ?: throw Exception("User not found")
 
-        val invitation = invitationCodeRepository.findByCode(code.trim())
+        val cleanCode = code.trim()
+        if (cleanCode.isEmpty() || !cleanCode.all { it in '0'..'9' }) {
+            return ResponseEntity.badRequest().body("Ungültiges Code-Format.")
+        }
+        val invitation = invitationCodeRepository.findByCode(cleanCode)
             ?: return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Einladungscode nicht gefunden.")
 
         val invitedEmail = invitation.invitedEmail
