@@ -3,6 +3,7 @@ package de.schnitzel.shelfifyapi.entities
 import jakarta.persistence.*
 import org.hibernate.annotations.DynamicUpdate
 import java.sql.Timestamp
+import java.time.DayOfWeek
 
 @Entity
 @Table(name = "users")
@@ -17,16 +18,17 @@ class UserEntity(
 
     var notify: Boolean = false,
 
+    var notificationDay: Int = DayOfWeek.MONDAY.value,
+
     var datagroup: String = "",
 
-    @Column(name = "last_code_request", nullable = true)
+    @Column(nullable = true)
     var lastCodeRequest: Timestamp? = null,
 
     var verified: Boolean = false,
 
-    @Column(name = "token", length = 1024)
+    @Column(length = 1024)
     var refreshToken: String? = null,
 
-    @Column(name = "own_datagroup")
     var ownDatagroup: String = ""
 )
