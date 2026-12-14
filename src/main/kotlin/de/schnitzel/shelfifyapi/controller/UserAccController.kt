@@ -184,4 +184,24 @@ class UserAccController(
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
         }
     }
+
+    @PostMapping("/updateNotificationDay")
+    fun updateNotificationDay(
+        @AuthenticationPrincipal userId: Int,
+        @RequestParam notificationDay: Int
+    ): ResponseEntity<String> {
+        if (notificationDay !in 1..7) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid notification day. Must be between 1 and 7")
+        }
+        val user = userRepository.findById(userId).orElse(null)
+            ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+
+        if (user.verified) {
+            user.notificationDay = notificationDay
+            userRepository.save(user)
+            return ResponseEntity.ok("Notification day updated successfully")
+        } else {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
+        }
+    }
 }

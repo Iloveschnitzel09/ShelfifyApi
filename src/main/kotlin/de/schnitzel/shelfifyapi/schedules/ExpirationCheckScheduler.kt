@@ -14,12 +14,12 @@ class ExpirationCheckScheduler(
     val productRepository: ProductRepository,
     val emailService: EmailService
 ) {
-    @Scheduled(cron = "0 0 7 * * MON")
+    @Scheduled(cron = "0 0 0 * * *")
     fun checkExpiration() {
         val date = LocalDate.now()
         val future = date.plusDays(7)
 
-        val users = userRepository.findAllByVerifiedIsTrueAndNotifyIsTrue()
+        val users = userRepository.findAllByVerifiedIsTrueAndNotifyIsTrueAndNotificationDayIs(date.dayOfWeek.value)
         for (user in users) {
             val datagroup = user.datagroup
 
