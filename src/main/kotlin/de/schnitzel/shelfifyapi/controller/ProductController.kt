@@ -81,17 +81,17 @@ class ProductController(
         }
 
         try {
-            val productName = eanMappingRepository.findByEanAndDatagroup(ean, datagroup)?.productName
+            val productName = eanMappingRepository.findByEanAndDatagroup(cleanEan, datagroup)?.productName
             if (productName != null) {
                 return ResponseEntity.ok(productName)
             }
 
-            val globalProductName = eanMappingRepository.findByEanAndDatagroupIsNull(ean)?.productName
+            val globalProductName = eanMappingRepository.findByEanAndDatagroupIsNull(cleanEan)?.productName
             if (globalProductName != null) {
                 return ResponseEntity.ok(globalProductName)
             }
 
-            return fetchAndStoreProductNameFromApi(ean)
+            return fetchAndStoreProductNameFromApi(cleanEan)
         } catch (_: Exception) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build()
         }

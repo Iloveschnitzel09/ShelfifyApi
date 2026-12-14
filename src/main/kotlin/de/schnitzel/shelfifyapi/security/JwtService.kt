@@ -6,6 +6,7 @@ import io.jsonwebtoken.security.Keys
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import java.util.Date
+import java.util.UUID
 import javax.crypto.SecretKey
 
 @Service
@@ -30,6 +31,7 @@ class JwtService(
     private fun buildToken(userId: Int, expirationMs: Long): String {
         return Jwts.builder()
             .subject(userId.toString())
+            .id(UUID.randomUUID().toString())
             .issuedAt(Date())
             .expiration(Date(System.currentTimeMillis() + expirationMs))
             .signWith(getSigningKey())
@@ -53,9 +55,9 @@ class JwtService(
                 .build()
                 .parseSignedClaims(token)
             true
-        } catch (e: JwtException) {
+        } catch ( _: JwtException) {
             false
-        } catch (e: IllegalArgumentException) {
+        } catch (_: IllegalArgumentException) {
             false
         }
     }

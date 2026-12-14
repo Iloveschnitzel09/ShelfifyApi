@@ -2,6 +2,7 @@ package de.schnitzel.shelfifyapi.controller
 
 import de.schnitzel.shelfifyapi.entities.UserEntity
 import de.schnitzel.shelfifyapi.repositories.UserRepository
+import de.schnitzel.shelfifyapi.repositories.ProductRepository
 import de.schnitzel.shelfifyapi.security.JwtService
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -30,7 +31,7 @@ data class AuthResponse(
 @RestController
 class UserAccController(
     private val userRepository: UserRepository,
-    private val productRepository: UserRepository,
+    private val productRepository: ProductRepository,
     private val jwtService: JwtService
 ) {
 
@@ -49,11 +50,13 @@ class UserAccController(
         @RequestParam(required = false) token: String?
     ): ResponseEntity<AuthResponse> {
         if (id != null || token != null) {
-            if (id == null || token.isNullOrBlank()) {
+            if (id == null || token.isNullOrBlank() || !jwtService.isValid(token)) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
             }
 
-            val existingUser = userRepository.findById(id).orElse(null)
+            if (jwtService.extractUserId(token) != id) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+
+            val existingUser = userRepository.findWithLockById(id)
                 ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
 
             if (!constantTimeEquals(existingUser.refreshToken, token)) {
@@ -150,7 +153,7 @@ class UserAccController(
             val groupToDelete = user.datagroup
 
             // Alle anderen Mitglieder zurück in ihre eigene Datengruppe
-            val members = userRepository.findAllByDatagroup(groupToDelete)
+            val members = userRepository.findWithLockByDatagroup(groupToDelete)
                 .filter { it.id != user.id }
             members.forEach { it.datagroup = it.ownDatagroup }
             userRepository.saveAll(members)
