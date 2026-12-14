@@ -12,4 +12,7 @@ interface UserRepository : JpaRepository<UserEntity, Int> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     fun findWithLockById(id: Int): UserEntity?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    fun findWithLockByDatagroup(datagroup: String): List<UserEntity>
 }
