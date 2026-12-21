@@ -1,0 +1,48 @@
+services:
+  shelfify:
+    build: .
+    image: iloveschnitzel09/shelfify:latest
+    container_name: shelfify-api
+    restart: always
+    environment:
+      TZ: Europe/Berlin
+      SPRING_APPLICATION_NAME: ShelfifyApi
+
+      # Externe Datenbank
+      SPRING_DATASOURCE_URL: ${DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.mariadb.jdbc.Driver
+      SPRING_DATASOURCE_HIKARI_MAX_LIFETIME: "600000"
+      SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME: "120000"
+      SPRING_DATASOURCE_HIKARI_VALIDATION_TIMEOUT: "3000"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${DDL_AUTO:-none}
+
+      # Auf "true" setzen, wenn du die SQL-Queries im Log sehen willst
+      SPRING_JPA_SHOW_SQL: "false"
+
+      # Hibernate loggt sonst die JDBC-URL inkl. DB-Passwort im Klartext
+      LOGGING_LEVEL_ORG_HIBERNATE_ORM_CONNECTIONS_POOLING: WARN
+
+      # E-Mail
+      SPRING_MAIL_HOST: ${MAIL_HOST}
+      SPRING_MAIL_PORT: ${MAIL_PORT}
+      SPRING_MAIL_USERNAME: ${MAIL_USERNAME}
+      SPRING_MAIL_PASSWORD: ${MAIL_PASSWORD}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+    expose:
+      - "8080"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflare-tunnel-shelfify
+    restart: always
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - shelfify
