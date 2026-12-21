@@ -25,6 +25,7 @@ data class AuthResponse(
     val id: Int,
     val email: String?,
     val notify: Boolean,
+    val notificationDay: Int,
     val verified: Boolean
 )
 
@@ -67,6 +68,7 @@ class UserAccController(
             val newRefreshToken = jwtService.generateRefreshToken(existingUser.id)
 
             existingUser.refreshToken = newRefreshToken
+
             userRepository.save(existingUser)
 
             return ResponseEntity.ok(
@@ -76,6 +78,7 @@ class UserAccController(
                     id = existingUser.id,
                     email = existingUser.email,
                     notify = existingUser.notify,
+                    notificationDay = existingUser.notificationDay,
                     verified = existingUser.verified
                 )
             )
@@ -102,6 +105,7 @@ class UserAccController(
                 id = newUser.id,
                 email = newUser.email,
                 notify = newUser.notify,
+                notificationDay = newUser.notificationDay,
                 verified = newUser.verified
             )
         )
@@ -134,6 +138,7 @@ class UserAccController(
                 id = user.id,
                 email = user.email,
                 notify = user.notify,
+                notificationDay = user.notificationDay,
                 verified = user.verified
             )
         )
