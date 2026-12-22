@@ -5,6 +5,7 @@ import de.schnitzel.shelfifyapi.entities.ProductEntity
 import de.schnitzel.shelfifyapi.repositories.EanMappingRepository
 import de.schnitzel.shelfifyapi.repositories.ProductRepository
 import de.schnitzel.shelfifyapi.repositories.UserRepository
+import de.schnitzel.shelfifyapi.util.eanToName
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -53,18 +54,7 @@ class ProductController(
             productRepository.findByDatagroupAndAblaufdatumBefore(datagroup, cutoffDate)
         }
 
-        val eanDataMap = HashMap<String, String>()
-        eanMappingRepository.findAllByDatagroupIsNull().forEach { eanDataMap[it.ean] = it.productName }
-        eanMappingRepository.findAllByDatagroup(datagroup).forEach { eanDataMap[it.ean] = it.productName }
-
-        return products.map { product ->
-            val productName = eanDataMap[product.ean] ?: "Unbekanntes Produkt"
-            ProductResponseDto(
-                name = productName,
-                menge = product.menge,
-                ablaufdatum = product.ablaufdatum,
-            )
-        }.sortedWith(compareBy<ProductResponseDto> { it.name }.thenBy { it.ablaufdatum })
+        return eanToName(datagroup, products, eanMappingRepository)
     }
 
     @GetMapping("/lookupProductName")

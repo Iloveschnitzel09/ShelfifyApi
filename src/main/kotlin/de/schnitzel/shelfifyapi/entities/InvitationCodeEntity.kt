@@ -1,29 +1,23 @@
 package de.schnitzel.shelfifyapi.entities
 
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.Id
-import jakarta.persistence.PostLoad
-import jakarta.persistence.PostPersist
-import jakarta.persistence.Table
+import jakarta.persistence.*
 import org.springframework.data.domain.Persistable
 import java.time.Instant
+import kotlin.jvm.Transient
 
 
 @Entity
-@Table(name = "invitation_codes")
-class InvitationCodeEntity (
+@Table(name = "invitationCodes")
+class InvitationCodeEntity(
     @Id
     var code: String = "",
 
     var datagroup: String = "",
 
-    @Column(name = "invited_email")
     var invitedEmail: String? = null,
 
-    @Column(name = "created_at")
     var createdAt: Instant = Instant.now()
-): Persistable<String> {
+) : Persistable<String> {
     @Transient
     private var newEntity: Boolean = true
 
